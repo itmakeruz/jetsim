@@ -1353,7 +1353,7 @@ export class OrderService {
         updatedOrder?.puk_2,
       );
       if (!updatedOrder.reseller_order_id && updatedOrder.user?.email) {
-        try { await sendEsimReadyMail(updatedOrder.user.email, updatedOrder.id, qrBuffer); }
+        try { await sendEsimReadyMail(updatedOrder.user.email, updatedOrder.id, qrBuffer, { tariffName: updatedOrder.tariff.name_ru, dataGb: updatedOrder.tariff.quantity_internet }); }
         catch { this.logger.warn('eSIM issued; email delivery failed'); }
       }
       // B2B-eSIM не кладём в публичный /uploads/qr: путь перечислим по id
@@ -1469,7 +1469,7 @@ export class OrderService {
         updatedSim?.puk_2,
       );
       if (!updatedSim.reseller_order_id && updatedSim.user?.email) {
-        try { await sendEsimReadyMail(updatedSim.user.email, updatedSim.id, qrBuffer); }
+        try { await sendEsimReadyMail(updatedSim.user.email, updatedSim.id, qrBuffer, { tariffName: updatedSim.tariff.name_ru, dataGb: updatedSim.tariff.quantity_internet }); }
         catch { this.logger.warn('eSIM issued; email delivery failed'); }
       }
       if (!updatedSim.reseller_order_id) saveQrCode(updatedSim.id, qrBuffer);

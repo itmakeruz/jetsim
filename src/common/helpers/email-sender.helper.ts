@@ -174,8 +174,87 @@ export function sendOtpFromAnotherService(userEmail: string, otpCode: string, tt
   }, { headers: { 'X-Service-Key': process.env.MAIL_SERVICE_KEY }, timeout: 15000 });
 }
 
-/** Installation data is attached; public upload URLs are never placed in email. */
-export function sendEsimReadyMail(to: string, simId: number, qrBuffer: Buffer) {
-  return sendMailHelper(to, 'Your JetSIM eSIM is ready', 'Your eSIM QR code is attached. Installation details are available in your account.',
-    '<p>Your eSIM is ready. Scan the attached QR code or open your JetSIM account.</p><img src="cid:qrimage" alt="eSIM QR code">', qrBuffer);
+export interface EsimReadyInfo {
+  tariffName?: string | null;
+  /** Объём в ГБ */
+  dataGb?: number | null;
+}
+
+const escapeHtml = (v: unknown) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+
+const siteUrl = () => (process.env.SITE_URL || 'https://jetsim.ru').replace(/\/+$/, '');
+
+/**
+ * Письмо «eSIM готова»: QR во вложении, инструкция по установке, как войти в личный кабинет и ссылка на «Мои eSIM».
+ * Код активации и ссылки на загруженные файлы в тело письма не кладём: установка — по QR из вложения или из личного кабинета.
+ */
+export function esimReadyEmail(info: EsimReadyInfo = {}) {
+  const base = siteUrl();
+  const myEsim = `${base}/myesim`;
+  const login = `${base}/login`;
+  const support = { telegram: '@jetsim_support_bot', telegramUrl: 'https://t.me/jetsim_support_bot', phone: '+7 933 900-00-03' };
+  const tariff = info.tariffName ? escapeHtml(info.tariffName) : '';
+  const data = info.dataGb ? ` · ${escapeHtml(info.dataGb)} ГБ` : '';
+
+  const steps = (items: string[]) =>
+    items.map((t, i) => `<tr><td style="vertical-align:top;padding:6px 12px 6px 0;font-weight:bold;color:#1978e5">${i + 1}.</td><td style="padding:6px 0">${t}</td></tr>`).join('');
+  const btn = (href: string, label: string) =>
+    `<a href="${href}" style="display:inline-block;background:#1978e5;color:#fff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:10px">${label}</a>`;
+
+  const html = `<!doctype html>
+<html><body style="margin:0;padding:0;background:#f5f7fb;font-family:Arial,Helvetica,sans-serif;color:#333;line-height:1.55">
+<div style="max-width:620px;margin:32px auto;background:#fff;border-radius:16px;padding:32px">
+  <h1 style="margin:0 0 8px;font-size:22px;color:#112d6c">Ваша eSIM готова ✈️</h1>
+  ${tariff ? `<p style="margin:0 0 20px;color:#667085">Тариф: <b>${tariff}</b>${data}</p>` : '<p style="margin:0 0 20px"></p>'}
+  <p style="margin:0 0 12px">QR-код для установки — во вложении к этому письму (и он всегда доступен в личном кабинете).</p>
+  <div style="text-align:center;margin:20px 0"><img src="cid:qrimage" alt="QR-код eSIM" width="220" height="220" style="border:1px solid #e5e7eb;border-radius:12px"></div>
+
+  <h2 style="font-size:17px;color:#112d6c;margin:28px 0 8px">Как установить eSIM</h2>
+  <table style="border-collapse:collapse;font-size:15px">${steps([
+    'Подключитесь к Wi-Fi или мобильному интернету: для установки нужен интернет.',
+    'Откройте на телефоне <b>Настройки → Сотовая связь / Мобильная сеть → Добавить eSIM</b> и отсканируйте QR-код (с другого экрана или распечатки).',
+    'Дождитесь завершения установки и назовите линию, например «JetSim».',
+    'В день поездки на месте включите линию JetSim и <b>«Передачу данных в роуминге»</b>, а основную линию оставьте для звонков.',
+  ])}</table>
+
+  <h2 style="font-size:17px;color:#112d6c;margin:28px 0 8px">Личный кабинет: все ваши eSIM в одном месте</h2>
+  <p style="margin:0 0 8px">В кабинете видны QR-код, остаток трафика и срок действия, а также можно докупить новую eSIM.</p>
+  <table style="border-collapse:collapse;font-size:15px">${steps([
+    `Откройте <a href="${login}" style="color:#1978e5">${base.replace(/^https?:\/\//, '')}</a> и нажмите «Войти».`,
+    'Введите e-mail, на который пришло это письмо.',
+    'Введите код из письма — пароль не нужен.',
+    'Откройте раздел «Мои eSIM».',
+  ])}</table>
+  <p style="text-align:center;margin:24px 0">${btn(myEsim, 'Открыть «Мои eSIM»')}</p>
+
+  <p style="margin:24px 0 4px;font-size:14px;color:#667085">Что-то не получилось? Мы на связи 24/7: Telegram <a href="${support.telegramUrl}" style="color:#1978e5">${support.telegram}</a>, телефон ${support.phone}.</p>
+  <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
+
+  <h2 style="font-size:16px;color:#112d6c;margin:0 0 8px">Your eSIM is ready</h2>
+  <p style="margin:0 0 8px;font-size:14px">The QR code is attached to this email. Open <b>Settings → Cellular / Mobile network → Add eSIM</b>, scan it, and turn on data roaming for the JetSim line when you arrive.</p>
+  <p style="margin:0;font-size:14px">Manage all your eSIMs (QR code, data left, validity): sign in at <a href="${login}" style="color:#1978e5">${base.replace(/^https?:\/\//, '')}</a> with this email and the one-time code, then open <a href="${myEsim}" style="color:#1978e5">My eSIMs</a>.</p>
+</div></body></html>`;
+
+  const text = [
+    'Ваша eSIM готова.',
+    info.tariffName ? `Тариф: ${info.tariffName}${info.dataGb ? `, ${info.dataGb} ГБ` : ''}` : '',
+    '',
+    'QR-код для установки — во вложении к письму.',
+    'Установка: Настройки → Сотовая связь / Мобильная сеть → Добавить eSIM → отсканируйте QR-код.',
+    '',
+    `Личный кабинет: откройте ${login}, нажмите «Войти», введите e-mail из этого письма и код из письма (пароль не нужен), затем откройте «Мои eSIM».`,
+    `Мои eSIM: ${myEsim}`,
+    '',
+    `Поддержка 24/7: Telegram ${support.telegram}, телефон ${support.phone}`,
+    '',
+    `Your eSIM is ready. The QR code is attached. Manage your eSIMs: ${myEsim}`,
+  ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+
+  return { subject: 'Ваша eSIM JetSim готова / Your JetSim eSIM is ready', text, html };
+}
+
+export function sendEsimReadyMail(to: string, simId: number, qrBuffer: Buffer, info?: EsimReadyInfo) {
+  const mail = esimReadyEmail(info);
+  return sendMailHelper(to, mail.subject, mail.text, mail.html, qrBuffer);
 }
