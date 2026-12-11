@@ -110,6 +110,7 @@ export class TariffService {
       deleted_at: {
         equals: null,
       },
+      ...(query?.hide_site && { hide_site: query.hide_site === 'true' }),
       ...(search && {
         OR: [
           { name_ru: { contains: search, mode: 'insensitive' } },

@@ -41,6 +41,16 @@ export class GetTarifftDto extends PaginationOptionalDto {
   @IsString()
   search?: string;
 
+  @ApiProperty({
+    type: String,
+    enum: ['true', 'false'],
+    required: false,
+    description: 'Admin list: false — without tariffs hidden from the website, true — only hidden ones',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  hide_site?: string;
+
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

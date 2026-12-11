@@ -34,6 +34,8 @@ describeDb('Website tariff visibility, real Postgres, fake providers', () => {
     await expect(tariffs.findOne(hiddenId, 'ru')).rejects.toMatchObject({ status: 404 });
     expect((await tariffs.findAllAdmin({} as any)).data).toEqual(expect.arrayContaining([expect.objectContaining({ id: hiddenId, hide_site: true })]));
     expect((await tariffs.findOneAdmin(hiddenId)).data.hide_site).toBe(true);
+    expect((await tariffs.findAllAdmin({ hide_site: 'false' } as any)).data.map(t => t.id)).toEqual([visibleId]);
+    expect((await tariffs.findAllAdmin({ hide_site: 'true' } as any)).data.map(t => t.id)).toEqual([hiddenId]);
   });
 
   it('excludes hidden offers from both plan APIs and minimum prices; hides destinations with no visible offers', async () => {
