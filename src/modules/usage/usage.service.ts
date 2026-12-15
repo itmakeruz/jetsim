@@ -133,7 +133,8 @@ export class UsageService {
             ? 'Provider request failed (see response)'
             : error?.message || 'Balance check failed',
       );
-      this.logger.warn({ event: 'provider_usage_failed', sim_id: sim.id, ...report });
+      // Строкой: логгер печатает объект как [object Object], и причина сбоя поставщика пропадала
+      this.logger.warn(JSON.stringify({ event: 'provider_usage_failed', sim_id: sim.id, ...report }));
       throw new BadGatewayException({
         success: false,
         message: 'Balance is temporarily unavailable',
