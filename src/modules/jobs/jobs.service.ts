@@ -14,6 +14,9 @@ const STALE_ORDER_TTL_MS = 24 * 60 * 60 * 1000;
 /** Статусы, при которых деньги уже в системе — такие заказы отменять нельзя */
 const PAID_TRANSACTION_STATUSES = [TransactionStatus.SUCCESS, TransactionStatus.WAITING_ORDER_CONFIRMATION];
 
+/** partner.identified_number поставщика Joytel. */
+const JOYTEL_IDENTIFIED_NUMBER = 1;
+
 /** Как часто обновлять расход одной eSIM из фоновой задачи (по запросу пользователя он обновляется сразу). */
 const USAGE_REFRESH_MIN_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
@@ -175,12 +178,15 @@ export class JobsService {
     if (this.isUpdatingUsage) return;
     this.isUpdatingUsage = true;
     try {
-      // Поставщик ограничивает число запросов в сутки (Joytel 702): не трогаем истёкшие eSIM и те, что проверяли недавно,
-      // начинаем с давно не проверявшихся, а при упоре в лимит останавливаем весь проход
+      // Joytel не разрешает опрашивать расход без запроса клиента (суточный лимит, код 702): его eSIM здесь не трогаем,
+      // расход Joytel обновляется только по обращению пользователя или партнёра (UsageService.forSim).
+      // Остальных провайдеров опрашиваем без истёкших eSIM и тех, что проверяли недавно, начиная с давно не проверявшихся;
+      // при упоре в лимит останавливаем весь проход
       const recently = new Date(Date.now() - USAGE_REFRESH_MIN_INTERVAL_MS);
       const sims = await this.prisma.sims.findMany({
         where: {
           status: 'COMPLETED',
+          partner: { identified_number: { not: JOYTEL_IDENTIFIED_NUMBER } },
           AND: [
             { OR: [{ sim_status: null }, { sim_status: { not: 'EXPIRED' } }] },
             { OR: [{ usage_checked_at: null }, { usage_checked_at: { lt: recently } }] },
