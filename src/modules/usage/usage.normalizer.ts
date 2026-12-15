@@ -70,7 +70,9 @@ function finish(u: any, now: Date): UsageData {
   };
 }
 export function normalizeJoytel(response: any, tariff: any, now = new Date()): UsageData {
-  if (!['0', '000'].includes(String(response?.code ?? response?.resultCode))) throw new Error('Joytel usage failed');
+  if (!['0', '000'].includes(String(response?.code ?? response?.resultCode)))
+    // 702 «TPD reaches its limit» — исчерпан суточный лимит запросов Joytel: повторять запросы до завтра бессмысленно
+    throw Object.assign(new Error('Joytel usage failed'), { rateLimited: String(response?.code) === '702' });
   const d = response.data;
   if (!d || number(d.totalUsage) === null || Number(d.totalUsage) < 0)
     throw new Error('Joytel usage has no valid counter');

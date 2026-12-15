@@ -46,11 +46,17 @@ describe('UsageService access, caching and persistence', () => {
     } catch (error) {
       expect(error.getResponse()).toEqual({
         success: false,
+        rate_limited: false,
         message: 'Balance is temporarily unavailable',
         last_success: { status: 'ok', data: { used_mb: 512 } },
       });
     }
     expect(prisma.sims.update).not.toHaveBeenCalled();
+  });
+  it('flags the provider daily limit (Joytel 702) so the background job can stop', async () => {
+    const { service, joytel } = setup({ usage_snapshot: { used_mb: 512 } });
+    joytel.getUsageResponse.mockResolvedValue({ code: '702', mesg: 'TPD reaches its limit' });
+    await expect(service.forSim(1, 5)).rejects.toMatchObject({ response: { rate_limited: true } });
   });
   it('coalesces simultaneous refreshes of the same SIM', async () => {
     const { service, joytel } = setup();

@@ -14,6 +14,9 @@ const STALE_ORDER_TTL_MS = 24 * 60 * 60 * 1000;
 /** Статусы, при которых деньги уже в системе — такие заказы отменять нельзя */
 const PAID_TRANSACTION_STATUSES = [TransactionStatus.SUCCESS, TransactionStatus.WAITING_ORDER_CONFIRMATION];
 
+/** Как часто обновлять расход одной eSIM из фоновой задачи (по запросу пользователя он обновляется сразу). */
+const USAGE_REFRESH_MIN_INTERVAL_MS = 3 * 60 * 60 * 1000;
+
 @Injectable()
 export class JobsService {
   constructor(
@@ -172,12 +175,29 @@ export class JobsService {
     if (this.isUpdatingUsage) return;
     this.isUpdatingUsage = true;
     try {
-      const sims = await this.prisma.sims.findMany({ where: { status: 'COMPLETED' }, select: { id: true } });
+      // Поставщик ограничивает число запросов в сутки (Joytel 702): не трогаем истёкшие eSIM и те, что проверяли недавно,
+      // начинаем с давно не проверявшихся, а при упоре в лимит останавливаем весь проход
+      const recently = new Date(Date.now() - USAGE_REFRESH_MIN_INTERVAL_MS);
+      const sims = await this.prisma.sims.findMany({
+        where: {
+          status: 'COMPLETED',
+          AND: [
+            { OR: [{ sim_status: null }, { sim_status: { not: 'EXPIRED' } }] },
+            { OR: [{ usage_checked_at: null }, { usage_checked_at: { lt: recently } }] },
+          ],
+        },
+        orderBy: { usage_checked_at: { sort: 'asc', nulls: 'first' } },
+        select: { id: true },
+      });
       for (const sim of sims) {
         try {
           await this.usageService.forSim(sim.id);
-        } catch {
+        } catch (error: any) {
           this.logger.warn(`Balance refresh failed for SIM ${sim.id}`);
+          if (error?.getResponse?.()?.rate_limited) {
+            this.logger.warn('Provider usage limit reached, balance refresh stopped until next run');
+            break;
+          }
         }
       }
     } finally {

@@ -67,6 +67,8 @@ export class B2bEsimService {
         ? { client_order_id: order.client_order_id, status: 'ok', usage: result.data }
         : { client_order_id: order.client_order_id, status: result.status };
     } catch {
+      // Поставщик не ответил (например, дневной лимит): отдаём последнее известное значение, а не ошибку
+      if (sim.usage_snapshot) return { client_order_id: order.client_order_id, status: 'ok', usage: sim.usage_snapshot, stale: true };
       // Детали поставщика партнёру не отдаём
       throw new BadGatewayException({ code: 'USAGE_UNAVAILABLE', message: 'Расход временно недоступен, повторите позже' });
     }

@@ -137,6 +137,7 @@ export class UsageService {
       this.logger.warn(JSON.stringify({ event: 'provider_usage_failed', sim_id: sim.id, ...report }));
       throw new BadGatewayException({
         success: false,
+        rate_limited: error?.rateLimited === true,
         message: 'Balance is temporarily unavailable',
         last_success: sim.usage_snapshot ? { status: 'ok', data: sim.usage_snapshot } : null,
       });
